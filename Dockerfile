@@ -264,6 +264,7 @@ RUN if [ "${ARTEX_INSTALL_BBOT}" = "1" ]; then \
     ! grep -qE "Installing|ERRR|CRITICAL" /tmp/bbot-dry.log || { cat /tmp/bbot-dry.log; exit 1; }; \
   else \
     echo "Skipping optional BBOT installation (ARTEX_INSTALL_BBOT=0)"; \
+    rm -f /tmp/requirements-bbot.lock; \
   fi
 
 
