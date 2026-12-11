@@ -237,9 +237,11 @@ RUN set -eux; \
 # runtime, which would fail under a program's egress allowlist. The lock pins the
 # base install; bbot's module extras are still resolved by --install-all-deps.
 ARG BBOT_VERSION=3.0.2
+ARG ARTEX_INSTALL_BBOT=1
 COPY requirements-bbot.lock /tmp/requirements-bbot.lock
 # arm64: bbot's Chrome and retirejs's Node are x86-64; use native builds.
-RUN set -eux; \
+RUN if [ "${ARTEX_INSTALL_BBOT}" = "1" ]; then \
+    set -eux; \
     python -m venv /opt/bbot; \
     /opt/bbot/bin/pip install --no-cache-dir --require-hashes -r /tmp/requirements-bbot.lock; \
     /opt/bbot/bin/python -c 'import bbot, sys; assert bbot.__version__ == sys.argv[1], bbot.__version__' "$BBOT_VERSION"; \
@@ -259,7 +261,11 @@ RUN set -eux; \
     bbot --version >/dev/null; \
     bbot --dry-run -t example.com -m wafw00f,paramminer_getparams,lightfuzz,sslcert,gowitness,retirejs >/dev/null 2>&1 || true; \
     bbot --dry-run -t example.com -m wafw00f,paramminer_getparams,lightfuzz,sslcert,gowitness,retirejs --no-color >/tmp/bbot-dry.log 2>&1 || true; \
-    ! grep -qE "Installing|ERRR|CRITICAL" /tmp/bbot-dry.log || { cat /tmp/bbot-dry.log; exit 1; }
+    ! grep -qE "Installing|ERRR|CRITICAL" /tmp/bbot-dry.log || { cat /tmp/bbot-dry.log; exit 1; }; \
+  else \
+    echo "Skipping optional BBOT installation (ARTEX_INSTALL_BBOT=0)"; \
+    rm -f /tmp/requirements-bbot.lock; \
+  fi
 
 
 # Preinstall Playwright MCP and CLI (globally) so no network download is needed at runtime.
@@ -281,11 +287,16 @@ ARG PLAYWRIGHT_VERSION=1.65.1
 # playwright-core's exports map hides cli.js from require.resolve, so run the
 # binary npm links for @playwright/mcp instead: it is the copy MCP actually
 # loads, and it installs the Chromium revision that copy expects.
-RUN npm install -g "@playwright/mcp@${PLAYWRIGHT_MCP_VERSION}" "@playwright/cli@${PLAYWRIGHT_CLI_VERSION}" "playwright@${PLAYWRIGHT_VERSION}" \
-    && playwright-cli --help \
-    && playwright install --with-deps chromium \
-    && "$(npm root -g)/@playwright/mcp/node_modules/.bin/playwright-core" install chromium \
-    && rm -rf /var/lib/apt/lists/*
+ARG ARTEX_INSTALL_PLAYWRIGHT=1
+RUN if [ "${ARTEX_INSTALL_PLAYWRIGHT}" = "1" ]; then \
+      npm install -g "@playwright/mcp@${PLAYWRIGHT_MCP_VERSION}" "@playwright/cli@${PLAYWRIGHT_CLI_VERSION}" "playwright@${PLAYWRIGHT_VERSION}" \
+      && playwright-cli --help \
+      && playwright install --with-deps chromium \
+      && "$(npm root -g)/@playwright/mcp/node_modules/.bin/playwright-core" install chromium \
+      && rm -rf /var/lib/apt/lists/*; \
+    else \
+      echo "Skipping optional Playwright installation (ARTEX_INSTALL_PLAYWRIGHT=0)"; \
+    fi
 # Agent processes run as the executor with HOME and XDG_CACHE_HOME in the data
 # directory (server/execpriv_unix.go); the browsers installed above stay in root's
 # cache, which /root's 0711 lets the executor reach.
